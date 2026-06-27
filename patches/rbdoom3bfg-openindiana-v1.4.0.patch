@@ -1,0 +1,148 @@
+diff --git a/neo/CMakeLists.txt b/neo/CMakeLists.txt
+index 33cd0bd2..84c143a9 100644
+--- a/neo/CMakeLists.txt
++++ b/neo/CMakeLists.txt
+@@ -1853,12 +1853,16 @@ else()
+ 		if(NOT "${CMAKE_SYSTEM}" MATCHES "Darwin")
+ 			set(RT_LIBRARY rt)
+ 		endif()
++		if(CMAKE_SYSTEM_NAME MATCHES "SunOS")
++			set(SUNOS_LIBS socket nsl)
++		endif()
+ 
+ 		target_link_libraries(RBDoom3BFG
+ 			idlib
+ 			${Vulkan_LIBRARIES}
+ 			${OPENGL_LIBRARIES}
+ 			pthread
++			${SUNOS_LIBS}
+ 			${RT_LIBRARY}
+ 			${SDLx_LIBRARY}
+ 			${OPENAL_LIBRARY}
+diff --git a/neo/idlib/sys/posix/posix_thread.cpp b/neo/idlib/sys/posix/posix_thread.cpp
+index e9bc68d8..d0119063 100644
+--- a/neo/idlib/sys/posix/posix_thread.cpp
++++ b/neo/idlib/sys/posix/posix_thread.cpp
+@@ -277,7 +277,7 @@ Sys_Yield
+ */
+ void Sys_Yield()
+ {
+-#if defined(__ANDROID__) || defined(__APPLE__)
++#if defined(__ANDROID__) || defined(__APPLE__) || defined(__sun__)
+ 	sched_yield();
+ #else
+ 	pthread_yield();
+diff --git a/neo/idlib/sys/sys_defines.h b/neo/idlib/sys/sys_defines.h
+index ca9ee5b5..30c10746 100644
+--- a/neo/idlib/sys/sys_defines.h
++++ b/neo/idlib/sys/sys_defines.h
+@@ -108,6 +108,10 @@ If you have questions concerning this license or the applicable additional terms
+ 
+ #elif defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__GNUC__) || defined(__clang__)
+ 
++#if defined(__sun__)
++#include <alloca.h>
++#endif
++
+ 	#ifndef CPUSTRING
+ 		#if defined(__i386__)
+ 			#define	CPUSTRING						"x86"
+@@ -138,6 +142,8 @@ If you have questions concerning this license or the applicable additional terms
+ 		#define	BUILD_STRING					"linux-" CPUSTRING
+ 	#elif defined(__APPLE__)
+ 		#define BUILD_STRING					"osx-" CPUSTRING
++	#elif defined(__sun__)
++		#define BUILD_STRING					"illumos-" CPUSTRING
+ 	#else
+ 		#define BUILD_STRING					"other-" CPUSTRING
+ 	#endif
+diff --git a/neo/renderer/OpenGL/RenderBackend_GL.cpp b/neo/renderer/OpenGL/RenderBackend_GL.cpp
+index 259cae86..93584d48 100644
+--- a/neo/renderer/OpenGL/RenderBackend_GL.cpp
++++ b/neo/renderer/OpenGL/RenderBackend_GL.cpp
+@@ -32,7 +32,7 @@ If you have questions concerning this license or the applicable additional terms
+ #pragma hdrstop
+ 
+ // SRS - Include SDL headers to enable vsync changes without restart for UNIX-like OSs
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__sun__)
+ 	// SRS - Don't seem to need these #undefs (at least on macOS), are they needed for Linux, etc?
+ 	// DG: SDL.h somehow needs the following functions, so #undef those silly
+ 	//     "don't use" #defines from Str.h
+@@ -1524,7 +1524,7 @@ void idRenderBackend::CheckCVars()
+ 
+ 
+ 	// SRS - Enable SDL-driven vync changes without restart for UNIX-like OSs
+-#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
++#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__sun__)
+ 	extern idCVar r_swapInterval;
+ 	if( r_swapInterval.IsModified() )
+ 	{
+diff --git a/neo/sys/common/socket_net.cpp b/neo/sys/common/socket_net.cpp
+index c09f55b6..78f901f6 100644
+--- a/neo/sys/common/socket_net.cpp
++++ b/neo/sys/common/socket_net.cpp
+@@ -64,7 +64,10 @@ Note that other POSIX systems may need some small changes, e.g. in Sys_InitNetwo
+ 	#include <errno.h>
+ 	#include <sys/select.h>
+ 	#include <net/if.h>
+-	#if defined(__APPLE__) || defined(__FreeBSD__)
++	#if defined(__sun__)
++		#include <sys/sockio.h>
++	#endif
++	#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__sun__)
+ 		#include <ifaddrs.h>
+ 	#endif
+ 
+@@ -954,7 +957,7 @@ void Sys_InitNetworking()
+ 	}
+ 	free( pAdapterInfo );
+ 
+-#elif defined(__APPLE__) || defined(__FreeBSD__)
++#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__sun__)
+ 	// haven't been able to clearly pinpoint which standards or RFCs define SIOCGIFCONF, SIOCGIFADDR, SIOCGIFNETMASK ioctls
+ 	// it seems fairly widespread, in Linux kernel ioctl, and in BSD .. so let's assume it's always available on our targets
+ 
+diff --git a/neo/sys/posix/platform_linux.cpp b/neo/sys/posix/platform_linux.cpp
+index 8fc3f7dd..e929c08a 100644
+--- a/neo/sys/posix/platform_linux.cpp
++++ b/neo/sys/posix/platform_linux.cpp
+@@ -66,15 +66,23 @@ const char* Sys_EXEPath()
+ 	int			len;
+ 
+ 	buf[ 0 ] = '\0';
++#if defined(__sun__)
++	{
++		const char* execname = getexecname();
++		if( execname != NULL )
++		{
++			idStr::Copynz( buf, execname, sizeof( buf ) );
++		}
++	}
++#else
+ 	sprintf( linkpath, "/proc/%d/exe", getpid() );
+ 	len = readlink( linkpath.c_str(), buf, sizeof( buf ) );
+ 	if( len == -1 )
+ 	{
+ 		Sys_Printf( "couldn't stat exe path link %s\n", linkpath.c_str() );
+-		// RB: fixed array subscript is below array bounds
+ 		buf[ 0 ] = '\0';
+-		// RB end
+ 	}
++#endif
+ 	return buf;
+ }
+ 
+diff --git a/neo/sys/sdl/sdl_glimp.cpp b/neo/sys/sdl/sdl_glimp.cpp
+index 6bdf363d..cedbb391 100644
+--- a/neo/sys/sdl/sdl_glimp.cpp
++++ b/neo/sys/sdl/sdl_glimp.cpp
+@@ -53,7 +53,7 @@ idCVar r_waylandcompat( "r_waylandcompat", "0", CVAR_SYSTEM | CVAR_NOCHEAT | CVA
+ #if defined(__APPLE__)
+ 	// only core profile is supported on OS X
+ 	idCVar r_useOpenGL32( "r_useOpenGL32", "2", CVAR_INTEGER, "0 = OpenGL 3.x, 1 = OpenGL 3.2 compatibility profile, 2 = OpenGL 3.2 core profile", 0, 2 );
+-#elif defined(__linux__)
++#elif defined(__linux__) || defined(__sun__)
+ 	// Linux open source drivers suck
+ 	idCVar r_useOpenGL32( "r_useOpenGL32", "0", CVAR_INTEGER, "0 = OpenGL 3.x, 1 = OpenGL 3.2 compatibility profile, 2 = OpenGL 3.2 core profile", 0, 2 );
+ #else

@@ -1853,12 +1853,16 @@ else()
 		if(NOT "${CMAKE_SYSTEM}" MATCHES "Darwin")
 			set(RT_LIBRARY rt)
 		endif()
+		if(CMAKE_SYSTEM_NAME MATCHES "SunOS")
+			set(SUNOS_LIBS socket nsl)
+		endif()
 
 		target_link_libraries(RBDoom3BFG
 			idlib
 			${Vulkan_LIBRARIES}
 			${OPENGL_LIBRARIES}
 			pthread
+			${SUNOS_LIBS}
 			${RT_LIBRARY}
 			${SDLx_LIBRARY}
 			${OPENAL_LIBRARY}

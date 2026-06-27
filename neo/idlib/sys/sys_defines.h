@@ -108,6 +108,10 @@ If you have questions concerning this license or the applicable additional terms
 
 #elif defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__GNUC__) || defined(__clang__)
 
+#if defined(__sun__)
+#include <alloca.h>
+#endif
+
 	#ifndef CPUSTRING
 		#if defined(__i386__)
 			#define	CPUSTRING						"x86"
@@ -138,6 +142,8 @@ If you have questions concerning this license or the applicable additional terms
 		#define	BUILD_STRING					"linux-" CPUSTRING
 	#elif defined(__APPLE__)
 		#define BUILD_STRING					"osx-" CPUSTRING
+	#elif defined(__sun__)
+		#define BUILD_STRING					"illumos-" CPUSTRING
 	#else
 		#define BUILD_STRING					"other-" CPUSTRING
 	#endif

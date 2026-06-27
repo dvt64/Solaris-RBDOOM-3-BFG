@@ -32,7 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #pragma hdrstop
 
 // SRS - Include SDL headers to enable vsync changes without restart for UNIX-like OSs
-#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__sun__)
 	// SRS - Don't seem to need these #undefs (at least on macOS), are they needed for Linux, etc?
 	// DG: SDL.h somehow needs the following functions, so #undef those silly
 	//     "don't use" #defines from Str.h
@@ -1524,7 +1524,7 @@ void idRenderBackend::CheckCVars()
 
 
 	// SRS - Enable SDL-driven vync changes without restart for UNIX-like OSs
-#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__APPLE__) || defined(__sun__)
 	extern idCVar r_swapInterval;
 	if( r_swapInterval.IsModified() )
 	{

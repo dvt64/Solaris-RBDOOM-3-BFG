@@ -66,15 +66,23 @@ const char* Sys_EXEPath()
 	int			len;
 
 	buf[ 0 ] = '\0';
+#if defined(__sun__)
+	{
+		const char* execname = getexecname();
+		if( execname != NULL )
+		{
+			idStr::Copynz( buf, execname, sizeof( buf ) );
+		}
+	}
+#else
 	sprintf( linkpath, "/proc/%d/exe", getpid() );
 	len = readlink( linkpath.c_str(), buf, sizeof( buf ) );
 	if( len == -1 )
 	{
 		Sys_Printf( "couldn't stat exe path link %s\n", linkpath.c_str() );
-		// RB: fixed array subscript is below array bounds
 		buf[ 0 ] = '\0';
-		// RB end
 	}
+#endif
 	return buf;
 }
 
